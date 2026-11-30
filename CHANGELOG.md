@@ -4,6 +4,16 @@ Releases are tagged vX.Y.Z on GitHub.
 
 ## Unreleased
 
+## v2.58.1 - 2026-11-30 - the sign-in check rebuilds a stuck feed read
+
+- `src/vendor/drm3-sdk-sso.ts` re-synced to `@drm3/sdk/sso` v0.9.0. The
+  revocation gate shared one in-flight feed read across requests; a read
+  started by a request that was then stopped (a CPU limit) never settled, and
+  every later sign-in in that isolate waited on it. The gate now drops a read
+  that is older than its bound, slower than it, or failing, and reads again in
+  the calling request. A slow feed counts as down: the gate answers from the
+  last list it read. `isRevoked` never throws.
+
 ## v2.58.0 - 2026-11-24 - every costly door has a global ceiling
 
 - New `CallMeter` Durable Object (binding `CALL_METER`, migration tag `v2`)
