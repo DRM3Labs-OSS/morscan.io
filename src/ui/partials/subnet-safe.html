@@ -1,0 +1,69 @@
+<script id="subnet-safe">
+// A builder subnet's logo, website and name are written by whoever administers
+// the subnet, so the builder pages treat them as untrusted. A logo or website is
+// accepted only when the URL parser reads it as https. The img and a elements
+// that carry them are built with the DOM, never by string, and the logo's retry
+// is an event listener, never an inline handler. A value that must sit inside an
+// attribute string goes through escAttr, which escapes both quote characters.
+window.MorscanSafe = (function () {
+  function escAttr(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function httpsUrl(u) {
+    var t = String(u == null ? '' : u).trim();
+    if (!t) return '';
+    try { return new URL(t).protocol === 'https:' ? t : ''; } catch (e) { return ''; }
+  }
+  // The logo img, or null when the URL is not https. On a load error it tries
+  // again `retries` times (waiting delayMs, then twice that, and so on, with an
+  // r= counter so the browser asks again), then hands the img to giveUp, or
+  // removes it so the monogram under it shows.
+  function logoImg(url, cls, retries, delayMs, giveUp) {
+    var u = httpsUrl(url);
+    if (!u) return null;
+    var img = document.createElement('img');
+    img.setAttribute('class', cls);
+    img.setAttribute('loading', 'lazy');
+    img.setAttribute('decoding', 'async');
+    img.setAttribute('alt', '');
+    var tries = 0;
+    img.addEventListener('error', function () {
+      if (tries < retries) {
+        tries += 1;
+        var n = tries;
+        setTimeout(function () { img.setAttribute('src', u + (u.indexOf('?') >= 0 ? '&' : '?') + 'r=' + n); }, delayMs * n);
+      } else if (giveUp) {
+        giveUp(img);
+      } else {
+        img.remove();
+      }
+    });
+    img.setAttribute('src', u);
+    return img;
+  }
+  // An outbound link that opens in a new tab, or null when the URL is not https.
+  function extLink(url, text, cls) {
+    var u = httpsUrl(url);
+    if (!u) return null;
+    var a = document.createElement('a');
+    if (cls) a.setAttribute('class', cls);
+    a.setAttribute('href', u);
+    a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noopener');
+    a.textContent = text;
+    return a;
+  }
+  // A link to an address on the block explorer, or null when it is not an address.
+  function addrLink(base, addr) {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(String(addr || ''))) return null;
+    var a = document.createElement('a');
+    a.setAttribute('href', base + addr);
+    a.setAttribute('target', '_blank');
+    a.textContent = addr;
+    return a;
+  }
+  return { escAttr: escAttr, httpsUrl: httpsUrl, logoImg: logoImg, extLink: extLink, addrLink: addrLink };
+})();
+</script>

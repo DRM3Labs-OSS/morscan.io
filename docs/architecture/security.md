@@ -102,13 +102,24 @@ Implementation: `src/utils/jwt.ts`, `src/utils/auth/`, `src/routes/auth/`.
   responses are matched by an id `Map` (not sort order) to prevent
   misattribution by a malicious RPC.
 - Event log topics are length-checked before indexed access.
+- Builder subnet metadata is written by whoever administers the subnet, on
+  chain or through the Morpheus Dashboard list, so the sync treats it as
+  untrusted: a logo or website is stored only when the URL parser reads its
+  protocol as `https:` (`src/utils/https-url.ts`), and a Dashboard row is taken
+  only with a bytes32 subnet id and an address for its admin.
 
 ## Output security
 
 - HTML responses set `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
   a `Content-Security-Policy`, and `Referrer-Policy: strict-origin-when-cross-origin`.
 - All blockchain data is escaped before rendering (`escHtml()`, `escJs()`,
-  `safeJson()` for embedded JSON).
+  `safeJson()` for embedded JSON). `escHtml()` leaves quotes alone, so it is for
+  text only; a value inside an attribute string goes through `escAttr()`, which
+  also escapes `"` and `'`.
+- The builder pages build the `img` and `a` elements that carry a subnet's logo,
+  website or admin with the DOM (`src/ui/partials/subnet-safe.html`), never by
+  string, and accept a logo or website only over https in the browser as well.
+  A logo's retry is an event listener, never an inline handler.
 - Error responses return a generic message; full details are logged server-side
   only (no table names, RPC URLs, or stack traces to clients).
 

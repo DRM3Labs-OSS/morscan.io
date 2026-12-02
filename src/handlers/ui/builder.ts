@@ -26,6 +26,8 @@ const BUILDER_KEYWORDS =
 import builderHtml from "../../ui/pages/builder.html";
 import builderCalcHtml from "../../ui/pages/builder-calc.html";
 import builderSubnetHtml from "../../ui/pages/builder-subnet.html";
+// The builder pages' safe-DOM kit (escAttr, https-only logo and link builders).
+import subnetSafe from "../../ui/partials/subnet-safe.html";
 import apiStyles from "../../ui/partials/api-styles.html";
 import apiMarkup from "../../ui/partials/api-markup.html";
 import apiScript1 from "../../ui/partials/api-script-1.html";
@@ -91,6 +93,7 @@ export async function handleBuilderPage(env: Env): Promise<Response> {
 			headScripts: [
 				`<script>window.MORSCAN_API_KEY = "${escJs(env.MORSCAN_DEMO_KEY || "")}";</script>`,
 				`<script>window.__BUILDER_DATA__ = ${safeJson(builderData)};</script>`,
+				subnetSafe as string,
 				seoHead({
 					path: "/builder/subnets",
 					keywords: BUILDER_KEYWORDS,
@@ -295,6 +298,7 @@ export async function handleBuilderSubnetPage(
 				`<script>window.__MOR_PRICE__ = ${price?.usd ?? 0};</script>`,
 				`<script>window.__SUBNET_DATA__ = null;</script>`,
 				`<script>window.__BUILDER_DATA__ = ${JSON.stringify(builderStats)};</script>`,
+				subnetSafe as string,
 				`<script>document.addEventListener('DOMContentLoaded',function(){var d=window.__BUILDER_DATA__;if(!d)return;var e=document.getElementById('stat-bar-subnets');if(e)e.textContent=d.subnetCount;var s=document.getElementById('stat-bar-staked');if(s)s.textContent=d.totalDeposited+' MOR';var a=document.getElementById('stat-bar-apr');if(a)a.textContent=d.apr;});</script>`,
 				seoHead({
 					path: `/builder/subnet/${subnetId}`,

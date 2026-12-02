@@ -4,6 +4,23 @@ Releases are tagged vX.Y.Z on GitHub.
 
 ## Unreleased
 
+## v2.58.2 - 2026-12-02 - a subnet's logo and website cannot run script
+
+- The builder pages (`/builder/subnets`, `/builder/subnet/<id>`) built a
+  subnet's logo `img` by string and escaped it with `escHtml`, which leaves
+  quotes alone, so a logo holding `"` could add an attribute (an `onerror`
+  handler) and run script for every visitor. The website went into `href` with
+  no scheme check, and the subnet name into the stake link's `aria-label`.
+  Subnet metadata is written by whoever administers the subnet.
+- The pages now build the logo `img`, the website link and the admin links with
+  the DOM (`src/ui/partials/subnet-safe.html`); the logo's retry is an event
+  listener. `escAttr` escapes `"` and `'` for the one value still inside an
+  attribute string.
+- A logo or website is accepted only when the URL parser reads it as `https:`,
+  at sync (`src/utils/https-url.ts`, both the on-chain read and the Dashboard
+  list) and in the browser. A Dashboard row is taken only with a bytes32 subnet
+  id and an address for its admin.
+
 ## v2.58.1 - 2026-11-30 - the sign-in check rebuilds a stuck feed read
 
 - `src/vendor/drm3-sdk-sso.ts` re-synced to `@drm3/sdk/sso` v0.9.0. The

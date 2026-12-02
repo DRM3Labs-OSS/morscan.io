@@ -124,6 +124,7 @@
 <script>
 (async () => {
   function escHtml(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+  var S = window.MorscanSafe;
 
   // Honest failure state: never leave skeletons spinning. Clear every
   // placeholder and show a plain message with a retry, so a slow/failing/
@@ -171,23 +172,25 @@
   document.getElementById('subnet-name').textContent = displayName;
   document.getElementById('subnet-id').textContent = s.subnetId;
   var basescan = 'https://basescan.org/address/';
-  document.getElementById('subnet-admin').innerHTML = s.admin ? `<a href="${basescan}${s.admin}" target="_blank">${s.admin}</a>` : '(unknown)';
-  document.getElementById('subnet-claim-admin').innerHTML = s.claimAdmin && s.claimAdmin !== '0x0000000000000000000000000000000000000000'
-    ? `<a href="${basescan}${s.claimAdmin}" target="_blank">${s.claimAdmin}</a>` : '(same as admin)';
+  // Admin links are built with the DOM; a value that is not an address shows the fallback text.
+  function putLink(id, link, fallback) { var el = document.getElementById(id); el.textContent = ''; if (link) el.appendChild(link); else el.textContent = fallback; }
+  putLink('subnet-admin', s.admin ? S.addrLink(basescan, s.admin) : null, '(unknown)');
+  putLink('subnet-claim-admin', s.claimAdmin && s.claimAdmin !== '0x0000000000000000000000000000000000000000'
+    ? S.addrLink(basescan, s.claimAdmin) : null, '(same as admin)');
   document.getElementById('subnet-network').textContent = 'Base';
 
   // Builder profile - always show, with logo or placeholder
   var prof = document.getElementById('builder-profile');
   var lockDays = Math.round((s.withdrawLockPeriod || 604800) / 86400);
-  var logoImg = s.metadataLogo
-    ? `<img class="builder-profile-logo" loading="lazy" decoding="async" data-src="${escHtml(s.metadataLogo)}" data-retries="0" src="${escHtml(s.metadataLogo)}" alt="" onerror="var r=parseInt(this.dataset.retries||0);if(r<2){this.dataset.retries=r+1;var self=this,sep=self.dataset.src.indexOf('?')>=0?'&':'?';setTimeout(function(){self.src=self.dataset.src+sep+'r='+(r+1)},600*(r+1))}else{this.outerHTML='<div class=builder-profile-logo-none></div>'}">`
-    : '<div class="builder-profile-logo-none"></div>';
+  // The logo img and the website link are built with the DOM after this string
+  // renders: each slot below is replaced by its element.
+  var hasLogo = !!S.httpsUrl(s.metadataLogo);
   var html = '<div class="builder-profile">' +
-    logoImg +
+    '<div class="builder-profile-logo-none"' + (hasLogo ? ' data-logo-slot' : '') + '></div>' +
     '<div class="builder-profile-info">' +
       '<div class="builder-profile-name">' + escHtml(displayName) + '</div>' +
       (s.metadataDescription ? '<div class="builder-profile-desc">' + escHtml(s.metadataDescription) + '</div>' : '') +
-      (s.metadataUrl ? '<a class="builder-profile-link" href="' + escHtml(s.metadataUrl) + '" target="_blank">' + escHtml(s.metadataUrl) + ' &rarr;</a>' : '') +
+      (S.httpsUrl(s.metadataUrl) ? '<span data-site-slot></span>' : '') +
       '<div class="builder-profile-terms">' +
         '<span>Min deposit: <span style="color:var(--green)">' + fmtMor(s.minimalDeposit) + ' MOR</span></span>' +
         '<span>Lock: <span style="color:var(--text-primary)">' + lockDays + ' days</span></span>' +
@@ -199,6 +202,19 @@
     '</div>' +
   '</div>';
   prof.innerHTML = html;
+  var logoSlot = prof.querySelector('[data-logo-slot]');
+  if (logoSlot) {
+    // On a load error it tries 2 more times, then shows the empty logo box.
+    var logoEl = S.logoImg(s.metadataLogo, 'builder-profile-logo', 2, 600, function (img) {
+      var none = document.createElement('div'); none.className = 'builder-profile-logo-none'; img.replaceWith(none);
+    });
+    if (logoEl) logoSlot.replaceWith(logoEl);
+  }
+  var siteSlot = prof.querySelector('[data-site-slot]');
+  if (siteSlot) {
+    var siteEl = S.extLink(s.metadataUrl, s.metadataUrl + ' \u2192', 'builder-profile-link');
+    if (siteEl) siteSlot.replaceWith(siteEl); else siteSlot.remove();
+  }
   prof.style.display = 'block';
 
   function fmtMor(v, dec) { var n = parseFloat(String(v).replace(/,/g, '')); if (isNaN(n)) return v; var d = dec != null ? dec : 2; var parts = n.toFixed(d).split('.'); parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ','); return parts.join('.'); }
@@ -321,7 +337,7 @@
     : `https://dashboard.mor.org/builders?subnet_id=${s.subnetId}&amp;network=Base`;
   var ctaHtml = '<div style="margin-top:2rem;text-align:center;padding:1.5rem;background:var(--bg-secondary);border:1px solid var(--border);">' +
     '<div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:0.5rem;">Want to support this builder?</div>' +
-    '<a href="' + stakeUrl + '" target="_blank" rel="noopener" aria-label="Stake MOR on ' + escHtml(displayName) + '" style="display:inline-block;padding:0.5rem 1.5rem;background:var(--green);color:#000;font-weight:700;font-size:0.75rem;text-decoration:none;letter-spacing:0.05em;">STAKE MOR</a>' +
+    '<a href="' + stakeUrl + '" target="_blank" rel="noopener" aria-label="Stake MOR on ' + S.escAttr(displayName) + '" style="display:inline-block;padding:0.5rem 1.5rem;background:var(--green);color:#000;font-weight:700;font-size:0.75rem;text-decoration:none;letter-spacing:0.05em;">STAKE MOR</a>' +
     '</div>';
   evSection.insertAdjacentHTML('afterend', ctaHtml);
 })();

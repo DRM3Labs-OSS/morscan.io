@@ -7,6 +7,7 @@
  */
 
 import type { Env } from "../types";
+import { httpsUrl } from "../utils/https-url";
 import {
 	BUILDER_SELECTORS,
 	ethCallBuilder,
@@ -68,6 +69,32 @@ export async function syncBuilderGlobalStats(env: Env): Promise<void> {
 }
 
 /**
+ * One Dashboard project as the row the sync writes, or null to skip it. The
+ * Dashboard is a third party and the subnet admin writes the website and image,
+ * so: the id must be a bytes32 and the admin an address (both feed links and
+ * script on the builder pages), and a website or image is kept only when it is
+ * https.
+ */
+export function goldskyRow(p: Record<string, string>) {
+	const subnetId = (p.id || "").toLowerCase();
+	if (!/^0x[0-9a-f]{64}$/.test(subnetId)) return null;
+	const admin = (p.admin || "").toLowerCase();
+	return {
+		subnetId,
+		name: p.name || "",
+		admin: /^0x[0-9a-f]{40}$/.test(admin) ? admin : "",
+		totalStaked: p.totalStaked || "0",
+		totalUsers: parseInt(p.totalUsers || "0", 10),
+		minDeposit: p.minimalDeposit || "0",
+		lockPeriod: parseInt(p.withdrawLockPeriodAfterDeposit || "604800", 10),
+		description: p.description || "",
+		website: httpsUrl(p.website),
+		image: httpsUrl(p.image),
+		slug: p.slug || "",
+	};
+}
+
+/**
  * Sync subnet data from the Morpheus Dashboard Goldsky subgraph.
  *
  * The Goldsky API (dashboard.mor.org) indexes the BuilderSubnets contract and
@@ -103,33 +130,22 @@ export async function syncFromGoldsky(env: Env): Promise<void> {
 			const projects = data.buildersProjects || [];
 
 			for (const p of projects) {
-				const subnetId = (p.id || "").toLowerCase();
-				if (!subnetId || !subnetId.startsWith("0x")) continue;
-				const name = p.name || "";
-				const admin = (p.admin || "").toLowerCase();
-				const totalStaked = p.totalStaked || "0";
-				const totalUsers = parseInt(p.totalUsers || "0", 10);
-				const minDeposit = p.minimalDeposit || "0";
-				const lockPeriod = parseInt(p.withdrawLockPeriodAfterDeposit || "604800", 10);
-				const description = p.description || "";
-				const website = p.website || "";
-				const image = p.image || "";
-				const slug = p.slug || "";
-
+				const r = goldskyRow(p);
+				if (!r) continue;
 				stmts.push(
 					upsertSubnetFromGoldskyStmt(
 						env.DB,
-						subnetId,
-						name,
-						admin,
-						totalStaked,
-						totalUsers,
-						minDeposit,
-						lockPeriod,
-						slug,
-						description,
-						website,
-						image,
+						r.subnetId,
+						r.name,
+						r.admin,
+						r.totalStaked,
+						r.totalUsers,
+						r.minDeposit,
+						r.lockPeriod,
+						r.slug,
+						r.description,
+						r.website,
+						r.image,
 						chain,
 						now,
 						now,

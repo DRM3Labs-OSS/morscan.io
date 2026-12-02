@@ -101,6 +101,7 @@
 <script>
 (async () => {
   var B = window.__BUILDER_DATA__;
+  var S = window.MorscanSafe;
   function fmt(n) { return new Intl.NumberFormat().format(n); }
   // Whole MOR above 100 (nobody reads .4253 on a 1.9M stat), 2dp below.
   function fmtMor(s) { var n = parseFloat(String(s).replace(/,/g, '')) || 0; return n >= 100 ? Math.round(n).toLocaleString('en-US') : n.toFixed(2); }
@@ -212,14 +213,15 @@
     }
 
     // Desktop table rows
-    tbody.innerHTML = list.map((s) => {
+    tbody.innerHTML = list.map((s, i) => {
       var share = parseFloat(s.poolShare) || 0;
       var staked = morNum(s.totalDeposited);
       var daily = morNum(s.estimatedDailyEmissions);
       var barWidth = Math.max(2, Math.min(100, share));
       var displayName = s.name || s.metadataName;
-      var logoHtml = s.metadataLogo
-        ? '<div class="subnet-logo-wrap">' + subnetAvatar(s.subnetId, displayName) + `<img class="subnet-logo" loading="lazy" decoding="async" data-src="${escHtml(s.metadataLogo)}" data-retries="0" src="${escHtml(s.metadataLogo)}" alt="" onerror="var r=parseInt(this.dataset.retries||0);if(r<3){this.dataset.retries=r+1;var self=this;setTimeout(function(){self.src=self.dataset.src+'?r='+r},1000*(r+1))}else{this.remove()}">` + '</div>'
+      // The logo img is mounted with the DOM after this string renders (mountLogos).
+      var logoHtml = S.httpsUrl(s.metadataLogo)
+        ? '<div class="subnet-logo-wrap" data-logo="' + i + '">' + subnetAvatar(s.subnetId, displayName) + '</div>'
         : subnetAvatar(s.subnetId, displayName);
       return '<tr onclick="window.location.href=\'/builder/subnet/' + s.subnetId + '\'">' +
         '<td data-label="Subnet"><div class="subnet-name-wrap">' + logoHtml + '<div><div class="subnet-name">' + escHtml(displayName) + '</div><div class="subnet-id">' + s.subnetId.slice(0,10) + '...' + s.subnetId.slice(-6) + '</div></div></div></td>' +
@@ -228,16 +230,17 @@
         '<td data-label="Est. Daily" class="mono" style="' + green(daily) + '">' + fmtMor(s.estimatedDailyEmissions) + ' MOR</td>' +
         '</tr>';
     }).join('');
+    mountLogos(tbody, list, 'subnet-logo');
 
     // Mobile + tablet cards - image left big square, name + desc + stats stacked right
-    cardsEl.innerHTML = list.map((s) => {
+    cardsEl.innerHTML = list.map((s, i) => {
       var staked = morNum(s.totalDeposited);
       var share = parseFloat(s.poolShare) || 0;
       var daily = morNum(s.estimatedDailyEmissions);
       var displayName = s.name || s.metadataName;
       var desc = s.metadataDescription || '';
-      var imgHtml = s.metadataLogo
-        ? '<div class="subnet-card-img-wrap">' + subnetAvatar(s.subnetId, displayName, 'subnet-card-img-none') + `<img class="subnet-card-img" loading="lazy" decoding="async" data-src="${escHtml(s.metadataLogo)}" data-retries="0" src="${escHtml(s.metadataLogo)}" alt="" onerror="var r=parseInt(this.dataset.retries||0);if(r<3){this.dataset.retries=r+1;var self=this;setTimeout(function(){self.src=self.dataset.src+'?r='+r},1000*(r+1))}else{this.remove()}">` + '</div>'
+      var imgHtml = S.httpsUrl(s.metadataLogo)
+        ? '<div class="subnet-card-img-wrap" data-logo="' + i + '">' + subnetAvatar(s.subnetId, displayName, 'subnet-card-img-none') + '</div>'
         : subnetAvatar(s.subnetId, displayName, 'subnet-card-img-none');
       return '<div class="subnet-card" onclick="window.location.href=\'/builder/subnet/' + s.subnetId + '\'">' +
         imgHtml +
@@ -252,6 +255,16 @@
         '</div>' +
       '</div>';
     }).join('');
+    mountLogos(cardsEl, list, 'subnet-card-img');
+  }
+
+  // Each logo wrap rendered above gets its img, built with the DOM over the
+  // monogram; on a load error it tries 3 more times, then removes itself.
+  function mountLogos(rootEl, list, cls) {
+    rootEl.querySelectorAll('[data-logo]').forEach(function (wrap) {
+      var img = S.logoImg(list[Number(wrap.getAttribute('data-logo'))].metadataLogo, cls, 3, 1000);
+      if (img) wrap.appendChild(img);
+    });
   }
 
   // Initial render sorted by name ascending

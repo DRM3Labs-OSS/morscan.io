@@ -5,6 +5,8 @@
  * builder-parsers-rpc.ts for the eth_call infrastructure.
  */
 
+import { httpsUrl } from "../utils/https-url";
+
 /** Safe hex to bigint - returns 0n on invalid input */
 function safeBigInt(hex: string): bigint {
 	try {
@@ -243,7 +245,8 @@ export function parseSubnetStruct(result: string): {
  *
  * ABI layout: 4 dynamic string offsets (words 0-3), then string data.
  * Each string: length word + padded data bytes.
- * Returns empty strings on decode failure or empty metadata.
+ * Returns empty strings on decode failure or empty metadata. The url and logo
+ * are kept only when they are https (httpsUrl); the subnet admin writes them.
  */
 export function parseSubnetMetadata(result: string): {
 	name: string;
@@ -276,7 +279,12 @@ export function parseSubnetMetadata(result: string): {
 			const strHex = data.slice(hexOffset + 64, hexOffset + 64 + len * 2);
 			fields.push(hexToUtf8(strHex));
 		}
-		return { name: fields[0], description: fields[1], url: fields[2], logo: fields[3] };
+		return {
+			name: fields[0],
+			description: fields[1],
+			url: httpsUrl(fields[2]),
+			logo: httpsUrl(fields[3]),
+		};
 	} catch {
 		return empty;
 	}
