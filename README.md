@@ -170,7 +170,7 @@ npm run dev
 `schema.sql` at the repo root creates every table the explorer needs. `wrangler.toml`
 ships as a template with placeholder ids and neutral defaults, so a clone belongs to no
 particular operator. A handful of opt-in operator vars (`LOCK_WORKERS_DEV`,
-`COMING_SOON_HOSTS`, `REGISTER_URL`, the `SSO_*` sign-in vars) are documented in
+`COMING_SOON_HOSTS`, `REGISTER_URL`, the `SSO_*` sign-in vars, `CSP_REPORT_URI`) are documented in
 [GETTING_STARTED](docs/product/getting-started.md#full-env-var-reference); leave them unset and a
 fresh clone runs generic.
 

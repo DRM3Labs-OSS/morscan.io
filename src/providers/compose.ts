@@ -48,6 +48,7 @@ import { writeMarketplaceSnapshot } from "../utils/snapshot-store";
 import { handleSnapshotPrune } from "../handlers/snapshot-prune";
 import { validateApiKey, validateKey } from "../utils/auth";
 import { logRequest, trackable } from "../utils/usage-track";
+import { withReportOnly } from "../utils/csp-report-only";
 import { pruneUsageLog } from "../db/usage-log";
 import { keylessGate } from "../utils/keyless-gate";
 import { pruneAnonCounters } from "../db/anon-counters";
@@ -726,7 +727,9 @@ export function createMorscanApp(options: MorscanAppOptions = {}): MorscanApp {
 			const path = new URL(request.url).pathname;
 			if (request.method !== "OPTIONS" && trackable(path))
 				ctx.waitUntil(logRequest(env, request, path, resp.status));
-			return resp;
+			// The strict script policy in Report-Only, opt-in by CSP_REPORT_URI
+			// (src/utils/csp-report-only.ts). It blocks nothing.
+			return withReportOnly(request, env, resp);
 		},
 		scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
 			return app.scheduled(event, env, ctx);

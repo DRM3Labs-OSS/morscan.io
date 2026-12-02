@@ -4,6 +4,21 @@ Releases are tagged vX.Y.Z on GitHub.
 
 ## Unreleased
 
+## v2.59.0 - 2026-12-02 - a strict script policy in Report-Only, opt-in
+
+- The enforced policy allows inline script, so it does not say what a stricter
+  one would stop. With `CSP_REPORT_URI` set to an https address, an HTML page
+  also carries `Content-Security-Policy-Report-Only`: the enforced policy's
+  script hosts with no `'unsafe-inline'`, no `<object>` and no `<base>`. The
+  browser reports each inline script or handler (its first 40 characters) and
+  each script from a host not named to that address. A Report-Only header
+  blocks nothing.
+- `/console` carries it on every page; other pages by `CSP_REPORT_SAMPLE`
+  (0 to 1, default 0.1). JSON, assets and an answer that names its own
+  Report-Only policy are left as they are. Unset, nothing changes.
+- `src/utils/csp-report-only.ts`, applied once in the app's `fetch`; held by
+  `tests/unit/csp-report-only.test.ts`.
+
 ## v2.58.2 - 2026-12-02 - a subnet's logo and website cannot run script
 
 - The builder pages (`/builder/subnets`, `/builder/subnet/<id>`) built a

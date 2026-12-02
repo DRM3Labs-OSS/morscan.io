@@ -90,6 +90,8 @@ indexing a different deployment.
 | `D1_DAILY_READ_BUDGET` | no | Estimated D1 rows-read per UTC day before the heavy uncached endpoints shed to `503` for paying callers. Default `4000000`, under the Workers Free plan's 5,000,000/day. See `src/utils/d1-budget.ts`. |
 | `D1_FREE_READ_BUDGET` | no | The free callers' own day budget for the same endpoints. Default half of `D1_DAILY_READ_BUDGET`. |
 | `COMING_SOON_HOSTS` | no | Comma-separated hostnames that serve a static coming-soon page instead of the UI (`/health` + brand assets stay live). |
+| `CSP_REPORT_URI` | no | An https address. HTML pages then also carry `Content-Security-Policy-Report-Only`: the enforced policy's script hosts with no `'unsafe-inline'`, no `<object>`, no `<base>`. The browser reports to it what that stricter policy would stop; nothing is blocked. Unset: no header. |
+| `CSP_REPORT_SAMPLE` | no | The share of pages, 0 to 1, that carry the Report-Only header (default `0.1`). `/console` always carries it. |
 | `REGISTER_URL` | no | Where the signup / upgrade link on the access-tier cards points. Default `/about`. |
 | `SSO_APP_ID` | no | Audience id for IdP launch tokens. Default `morscan`. |
 | `SSO_HUB_URL` | no | IdP hub origin the sign-in button bounces through; also the issuer a launch token must name and the source of the revocation list. |

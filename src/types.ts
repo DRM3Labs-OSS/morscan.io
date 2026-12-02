@@ -22,6 +22,8 @@ export interface Env {
 	GA_MEASUREMENT_ID?: string; // Public GA4 id; gtag loads only after cookie-banner consent (src/ui/consent.ts)
 	LOCK_WORKERS_DEV?: string; // "true" = admin-key-only API on *.workers.dev (no UI). Default: open.
 	COMING_SOON_HOSTS?: string; // Comma-separated hostnames that serve the coming-soon page instead of the UI
+	CSP_REPORT_URI?: string; // https address for Content-Security-Policy-Report-Only reports; unset = no Report-Only header
+	CSP_REPORT_SAMPLE?: string; // Share of pages (0 to 1) that carry it, default 0.1; /console always does
 	// Optional forwarding endpoint for /notify captures. With URL + KEY set, every
 	// launch-list email is ALSO forwarded there server-side so an operator
 	// CRM/admin surface can show all forms in one place. The local notify_list

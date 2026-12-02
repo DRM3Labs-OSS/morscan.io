@@ -103,6 +103,8 @@ curl "$PUBLIC_BASE_URL/sync/coordinator/start" -H "X-Morscan-Key: $KEY"
 | `D1_FREE_READ_BUDGET` | Default half of `D1_DAILY_READ_BUDGET`. The free callers' own day budget (the serving key, wallet signatures, bottom-tier keys), so free traffic never sheds a paying caller. Each class's total is counted exactly by `CALL_METER` (or, without it, estimated in `MORSCAN_CACHE` under `d1reads:<class>:<UTC-date>`) and resets at 00:00 UTC (`src/utils/d1-budget.ts`). |
 | `LOCK_WORKERS_DEV` | `true` restricts the `*.workers.dev` origin to admin-key API calls (no UI, no demo key). Default: open. |
 | `COMING_SOON_HOSTS` | Comma-separated hostnames that serve a static coming-soon page instead of the UI. |
+| `CSP_REPORT_URI` | An https address for `Content-Security-Policy-Report-Only` reports (a strict script policy that blocks nothing). Unset: no header. |
+| `CSP_REPORT_SAMPLE` | Share of pages, 0 to 1, that carry it (default `0.1`); `/console` always does. |
 | `PROVENANCE_ENABLED` / `RPC_POOL_ENABLED` | Both default `"true"`. `false` runs unsigned (no receipt fields, `/version` reports `provenance: "disabled"`) or swaps the RPC failover pool for a plain `fetch` to `RPC_URL`. |
 
 ### Secrets (`wrangler secret put <NAME>`)
