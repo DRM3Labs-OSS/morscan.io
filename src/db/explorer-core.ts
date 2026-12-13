@@ -198,14 +198,24 @@ export async function selectProviderLeaderboardAllTime(
 	return r.results ?? [];
 }
 
-/** Provider leaderboard for sessions opened after the cutoff. */
+/**
+ * Provider leaderboard for sessions opened after the cutoff.
+ *
+ * WINDOWED GROUP BY: `GROUP BY +provider`, not `GROUP BY provider`. With a plain
+ * column SQLite walks idx_sessions_provider to skip the sort and reads every
+ * session ever opened (the window is a filter, not a seek). The unary plus keeps
+ * the grouped column off the index, so the plan seeks idx_sessions_opened and
+ * reads only the window: about 20k rows for 7 days instead of the whole table
+ * (measured 2026-12-13 on about 387k sessions, same result rows). Every query
+ * here that filters on opened_at and groups by an indexed column does the same.
+ */
 export async function selectProviderLeaderboardSince(
 	db: D1Database,
 	sinceTs: number,
 ): Promise<RawRow[]> {
 	const r = await db
 		.prepare(
-			"SELECT provider, COUNT(*) as sessions, SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) as active_now FROM sessions WHERE opened_at > ? GROUP BY provider ORDER BY active_now DESC, sessions DESC LIMIT 15",
+			"SELECT provider, COUNT(*) as sessions, SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) as active_now FROM sessions WHERE opened_at > ? GROUP BY +provider ORDER BY active_now DESC, sessions DESC LIMIT 15",
 		)
 		.bind(sinceTs)
 		.all();
@@ -231,7 +241,7 @@ export async function selectWalletLeaderboardAllTime(
 	return r.results ?? [];
 }
 
-/** Consumer-wallet leaderboard for sessions opened after the cutoff. */
+/** Consumer-wallet leaderboard for sessions opened after the cutoff (windowed GROUP BY: see selectProviderLeaderboardSince). */
 export async function selectWalletLeaderboardSince(
 	db: D1Database,
 	servingIn: string,
@@ -241,7 +251,7 @@ export async function selectWalletLeaderboardSince(
 		.prepare(`SELECT s.user_address as wallet, COUNT(*) as total_sessions,
       SUM(CASE WHEN s.is_active = 1 AND s.provider IN (${servingIn}) THEN 1 ELSE 0 END) as serving
       FROM sessions s
-      WHERE s.opened_at > ? GROUP BY s.user_address ORDER BY serving DESC, total_sessions DESC LIMIT 25`)
+      WHERE s.opened_at > ? GROUP BY +s.user_address ORDER BY serving DESC, total_sessions DESC LIMIT 25`)
 		.bind(sinceTs)
 		.all();
 	return r.results ?? [];

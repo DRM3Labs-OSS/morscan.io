@@ -411,28 +411,28 @@ export async function getSessionAggByModelIds(
 	return r.results ?? [];
 }
 
-/** Sessions per model in the last 24h. */
+/** Sessions per model in the last 24h (windowed GROUP BY: see selectProviderLeaderboardSince in explorer-core.ts). */
 export async function getModelSessionCounts24h(
 	db: D1Database,
 	since: number,
 ): Promise<Record<string, unknown>[]> {
 	const r = await db
 		.prepare(
-			`SELECT model_id, COUNT(*) as sessions_24h FROM sessions WHERE opened_at > ? AND model_id != '' GROUP BY model_id`,
+			`SELECT model_id, COUNT(*) as sessions_24h FROM sessions WHERE opened_at > ? AND model_id != '' GROUP BY +model_id`,
 		)
 		.bind(since)
 		.all<Record<string, unknown>>();
 	return r.results ?? [];
 }
 
-/** Sessions per model in the last 7d. */
+/** Sessions per model in the last 7d (windowed GROUP BY, as above). */
 export async function getModelSessionCounts7d(
 	db: D1Database,
 	since: number,
 ): Promise<Record<string, unknown>[]> {
 	const r = await db
 		.prepare(
-			`SELECT model_id, COUNT(*) as sessions_7d FROM sessions WHERE opened_at > ? AND model_id != '' GROUP BY model_id`,
+			`SELECT model_id, COUNT(*) as sessions_7d FROM sessions WHERE opened_at > ? AND model_id != '' GROUP BY +model_id`,
 		)
 		.bind(since)
 		.all<Record<string, unknown>>();
@@ -524,7 +524,7 @@ export async function getTopProvidersAllTime(
 	return r.results ?? [];
 }
 
-/** Top 10 providers by total sessions in the last 7 days. */
+/** Top 10 providers by total sessions in the last 7 days (windowed GROUP BY, as above). */
 export async function getTopProvidersWeekly(
 	db: D1Database,
 	now: number,
@@ -547,7 +547,7 @@ export async function getTopProvidersWeekly(
       FROM sessions s
       LEFT JOIN providers p ON s.provider = p.address
       WHERE s.provider IS NOT NULL AND s.provider != '' AND s.opened_at >= ?
-      GROUP BY s.provider
+      GROUP BY +s.provider
       ORDER BY total_sessions DESC
       LIMIT 10
     `)
@@ -585,7 +585,7 @@ export async function getTopWalletsAllTime(
 	return r.results ?? [];
 }
 
-/** Top 25 consumer wallets by total sessions in the last 7 days. */
+/** Top 25 consumer wallets by total sessions in the last 7 days (windowed GROUP BY, as above). */
 export async function getTopWalletsWeekly(
 	db: D1Database,
 	now: number,
@@ -607,7 +607,7 @@ export async function getTopWalletsWeekly(
         MAX(s.opened_at) as last_session
       FROM sessions s
       WHERE s.opened_at >= ?
-      GROUP BY s.user_address
+      GROUP BY +s.user_address
       ORDER BY total_sessions DESC
       LIMIT 25
     `)

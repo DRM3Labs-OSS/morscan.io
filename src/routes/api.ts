@@ -425,14 +425,16 @@ export async function handleApiRoutes(
 				analytics.overview(env, HEADERS),
 			);
 		if (path === "/mor/v1/leaderboard") {
-			return await withKvCache(env, "v1:leaderboard:", 600, () =>
+			// 900s (600s before 2.60.0): the all-time halves scan every session.
+			return await withKvCache(env, "v1:leaderboard:", 900, () =>
 				handleLeaderboard(env, HEADERS, url),
 			);
 		}
 		if (path === "/mor/v1/models") return await handleGetModels(env, HEADERS);
 		if (path === "/mor/v1/models/lookup") return await handleModelLookup(env, HEADERS);
 		if (path === "/mor/v1/models/demand")
-			return await withKvCache(env, "v1:models:demand", 600, () =>
+			// 900s (600s before 2.60.0): the per-model totals scan every session.
+			return await withKvCache(env, "v1:models:demand", 900, () =>
 				handleModelDemand(env, HEADERS),
 			);
 		if (path === "/mor/v1/reputation")

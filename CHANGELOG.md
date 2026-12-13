@@ -4,6 +4,28 @@ Releases are tagged vX.Y.Z on GitHub.
 
 ## Unreleased
 
+## v2.60.0 - 2026-12-13 - the explorer reads a fraction of the sessions it read
+
+- The windowed totals (sessions per model in 24 hours and 7 days, the 7-day
+  provider and wallet leaderboards) grouped by an indexed column, so SQLite
+  walked that index and read every session to count one window. They group by
+  `+column` now and seek the `opened_at` index: the same rows, from about
+  20,000 rows read for a week instead of about 387,000.
+- Provider discovery finds the addresses in sessions with a skip scan over the
+  provider index, one seek per address, in place of a scan of every session.
+- `idx_service_attestations_created` (in `schema.sql` and `seed/indexes.sql`):
+  the newest attestation is one row read, not a sort of the table.
+- A wallet with 2,000 sessions or more is recounted in `wallet_stats` at most
+  once every 15 minutes. A held wallet waits on a pending list in `sync_state`
+  and the first tick after its window recounts it, so its last change shows
+  within 15 minutes. Smaller and new wallets are recounted at once, as before.
+- The all-time totals that scan every session keep their value 15 minutes
+  (`v1:count:sessions`, `v1:agg:providers`, `v1:agg:wallets`,
+  `v1:agg:model-demand`, 5 minutes before; `/mor/v1/leaderboard` and
+  `/mor/v1/models/demand`, 10 minutes before).
+- Held by `tests/unit/session-read-cost.test.ts`, which runs the queries on
+  SQLite with the shipped schema and checks each plan and result.
+
 ## v2.59.0 - 2026-12-02 - a strict script policy in Report-Only, opt-in
 
 - The enforced policy allows inline script, so it does not say what a stricter

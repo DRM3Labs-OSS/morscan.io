@@ -244,7 +244,9 @@ export async function sync(env: Env): Promise<SyncResult> {
 		const wsCount = await countWalletStats(env.DB);
 		if (!wsCount || wsCount.c === 0) {
 			await rebuildAllWalletStats(env);
-		} else if (affectedWallets.size > 0) {
+		} else {
+			// Every tick, even one that touched no wallet: a big wallet held back
+			// by an earlier tick is recounted once its window passes.
 			await refreshWalletStats(env, [...affectedWallets]);
 		}
 	} catch (_) {}

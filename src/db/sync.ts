@@ -10,6 +10,8 @@
  *   - *Stmt builders: return a bound D1PreparedStatement for env.DB.batch()
  */
 
+import { ID_LIST, idList } from "./explorer-core";
+
 // Shared row shapes (raw D1 rows - distinct from the API-facing types.ts shapes).
 export interface KeyValueRow {
 	key: string;
@@ -124,15 +126,31 @@ export function upsertProviderStmt(
 
 // ─── bids ───
 
-/** Every provider address seen in bids or sessions (discovery input). */
+/**
+ * Every provider address seen in bids or sessions (discovery input).
+ *
+ * The sessions half is a skip scan: `SELECT DISTINCT provider FROM sessions`
+ * reads every session to find a few dozen addresses, so the recursive CTE seeks
+ * idx_sessions_provider once per address instead (the next provider above the
+ * last one). It reads about one row per provider rather than the whole table
+ * (measured 2026-12-13: 64 addresses either way, about 10k rows read in place of
+ * about 397k, nearly all of them now from bids). A NULL provider is not an
+ * address and is left out; callers drop it already.
+ */
 export async function getKnownProviderAddresses(
 	db: D1Database,
 ): Promise<ProviderAddressRow[]> {
 	const r = await db
 		.prepare(
-			`SELECT DISTINCT provider FROM bids
+			`WITH RECURSIVE sp(provider) AS (
+         SELECT MIN(provider) FROM sessions
+         UNION ALL
+         SELECT (SELECT MIN(provider) FROM sessions WHERE provider > sp.provider)
+           FROM sp WHERE sp.provider IS NOT NULL
+       )
+       SELECT DISTINCT provider FROM bids
        UNION
-       SELECT DISTINCT provider FROM sessions`,
+       SELECT provider FROM sp WHERE provider IS NOT NULL`,
 		)
 		.all<ProviderAddressRow>();
 	return r.results ?? [];
@@ -389,6 +407,28 @@ export async function insertAllWalletStats(
 
 export async function countWalletStats(db: D1Database): Promise<CountRow | null> {
 	return db.prepare("SELECT COUNT(*) as c FROM wallet_stats").first<CountRow>();
+}
+
+/** A wallet's stored size and the time its stats were last recounted. */
+export interface WalletStatsAgeRow {
+	wallet: string;
+	total_sessions: number;
+	updated_at: number | null;
+}
+
+/** Size and age of each listed wallet's stats row (one primary-key read each). */
+export async function getWalletStatsAges(
+	db: D1Database,
+	wallets: string[],
+): Promise<WalletStatsAgeRow[]> {
+	if (!wallets.length) return [];
+	const r = await db
+		.prepare(
+			`SELECT wallet, total_sessions, updated_at FROM wallet_stats WHERE wallet IN ${ID_LIST}`,
+		)
+		.bind(idList(wallets))
+		.all<WalletStatsAgeRow>();
+	return r.results ?? [];
 }
 
 // ─── provider_stats ───

@@ -101,6 +101,11 @@ CREATE INDEX idx_sessions_provider_model ON sessions(provider, model_id);
 -- read per call). This index lets SQLite walk the newest closed sessions
 -- directly and read ~1000 rows instead.
 CREATE INDEX idx_sessions_closed_at ON sessions(closed_at DESC);
+-- /.well-known reads the newest service attestation (`ORDER BY created_at DESC
+-- LIMIT 1`). With no created_at index that sorts the whole table, which gains a
+-- row a minute: about 409k rows read for one row at 205k attestations
+-- (2026-12-13). This index lets SQLite read the newest row directly.
+CREATE INDEX idx_service_attestations_created ON service_attestations(created_at DESC);
 -- Receipt chaining (listUnchainedReceipts) reads `WHERE chain_root IS NULL
 -- ORDER BY timestamp ASC LIMIT 500` every minute. Without this partial index
 -- that is a scan over every receipt ever written to find the (usually few)

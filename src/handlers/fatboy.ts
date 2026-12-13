@@ -42,6 +42,9 @@ import { getNamedModelIdNames, getSyncStateTokenPrices } from "../db/explorer-ma
 import { withKvValue } from "../utils/cache";
 import { getTotalSessionCount } from "../utils/metrics";
 
+/** How long an all-time aggregate (a scan of every session) keeps its value. */
+const ALL_TIME_AGG_TTL_SECS = 900;
+
 const _JSON_HEADERS = {
 	"Content-Type": "application/json",
 	"Access-Control-Allow-Origin": "*",
@@ -115,7 +118,12 @@ export async function buildFatboy(env: Env): Promise<Record<string, unknown>> {
 		// the cache can hit, and a bucket roll forces a fresh compute. These keys are
 		// owned HERE - any future caller of these aggregates must reuse the same key
 		// with the same row shape, never mint a sibling key.
-		withKvValue(env, "v1:agg:providers", 300, () =>
+		// The all-time aggregates scan every session ever opened, so they keep their
+		// value ALL_TIME_AGG_TTL_SECS (900s since 2.60.0, was 300s): an all-time
+		// leaderboard moves by a handful of sessions in 15 minutes. The windowed
+		// ones below keep 300s; they read only their window (see
+		// selectProviderLeaderboardSince).
+		withKvValue(env, "v1:agg:providers", ALL_TIME_AGG_TTL_SECS, () =>
 			selectProviderLeaderboardAllTime(env.DB),
 		),
 		// The 7d provider leaderboard was the one aggregate the v2.50.0 pass left
@@ -129,7 +137,7 @@ export async function buildFatboy(env: Env): Promise<Record<string, unknown>> {
 		// Consumer wallets: serving = is_active AND provider has bids. Precompute serving_providers to avoid O(n*m) EXISTS.
 		// The serving set is DB-derived (not request-derived), so it is data, not key:
 		// a cached row's serving/zombie split may lag a bid change by up to the TTL.
-		withKvValue(env, "v1:agg:wallets", 300, () =>
+		withKvValue(env, "v1:agg:wallets", ALL_TIME_AGG_TTL_SECS, () =>
 			selectWalletLeaderboardAllTime(env.DB, servingIn),
 		),
 		withKvValue(
@@ -157,8 +165,11 @@ export async function buildFatboy(env: Env): Promise<Record<string, unknown>> {
 		selectActiveSessionsByBid(env.DB),
 		// Model demand: aggregate sessions by model across all providers. Both
 		// cutoffs derive from nowTs, so one hour bucket keys them both.
-		withKvValue(env, `v1:agg:model-demand:${Math.floor(nowTs / 3600)}`, 300, () =>
-			selectModelDemand(env.DB, nowTs - 86400, nowTs - 604800),
+		withKvValue(
+			env,
+			`v1:agg:model-demand:${Math.floor(nowTs / 3600)}`,
+			ALL_TIME_AGG_TTL_SECS,
+			() => selectModelDemand(env.DB, nowTs - 86400, nowTs - 604800),
 		),
 		// Newcomers: newest arrivals by on-chain created_at (tiny tables)
 		selectNewestProviders(env.DB),

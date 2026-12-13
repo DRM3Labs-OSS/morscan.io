@@ -146,13 +146,15 @@ async function computeNetworkMetrics(env: Env): Promise<NetworkMetrics> {
 // the ~220k-row sessions table - the two cron-driven builders paid it every
 // minute, and the handlers' old 60s TTL on this same key was always exactly
 // expired for a 60s-cadence caller, so it never hit (the fatboy TTL lesson,
-// see handlers/fatboy.ts). One key, 300s: the scan runs once per 5 minutes
-// across the whole worker. A cumulative dashboard total a few minutes stale is
-// invisible - the heavier v1:agg:* aggregates already accepted 300s. The
-// stored value keeps the `{count}` row shape every existing consumer of this
-// key reads. Key, TTL and shape are owned HERE - never mint a sibling key.
+// see handlers/fatboy.ts). One key, 900s since 2.60.0 (300s before): the scan
+// runs at most once per 15 minutes across the whole worker, plus the misses of
+// colos that read the key before a fresh write reaches them. A cumulative
+// dashboard total a few minutes stale is invisible, and the all-time v1:agg:*
+// aggregates carry the same 900s. The stored value keeps the `{count}` row
+// shape every existing consumer of this key reads. Key, TTL and shape are owned
+// HERE - never mint a sibling key.
 const SESSION_COUNT_CACHE_KEY = "v1:count:sessions";
-const SESSION_COUNT_TTL_SECONDS = 300;
+const SESSION_COUNT_TTL_SECONDS = 900;
 
 /** Cumulative session count (every session ever seen), shared + KV-memoized. */
 export async function getTotalSessionCount(env: Env): Promise<number> {

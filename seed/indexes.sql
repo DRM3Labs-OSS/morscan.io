@@ -25,3 +25,7 @@ CREATE INDEX IF NOT EXISTS idx_bids_active ON bids(deleted_at);
 -- timestamp ASC LIMIT 500`; without this partial index that scans every receipt
 -- ever written to find the few unchained ones.
 CREATE INDEX IF NOT EXISTS idx_provrec_unchained ON provenance_receipts(timestamp) WHERE chain_root IS NULL;
+
+-- The newest service attestation (/.well-known): `ORDER BY created_at DESC LIMIT
+-- 1` sorts the whole table without this index; with it SQLite reads one row.
+CREATE INDEX IF NOT EXISTS idx_service_attestations_created ON service_attestations(created_at DESC);
