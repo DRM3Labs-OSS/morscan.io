@@ -1,4 +1,4 @@
-// VENDORED from DRM3Labs/drm3-health-contract @ 616a760fda593ef47872e1de6548a935da353037 (src/index.ts). Do not edit here.
+// VENDORED from DRM3Labs/drm3-health-contract @ d96035268e0a6e547b8697bc73fe704e85b2d701 (src/index.ts). Do not edit here.
 // The door gate: revealExtended() decides who sees the full /health body, publicHealth()
 // projects it to the fields public-health.allow names for everyone else, parseAllow() reads
 // that file. Default-deny. The law is OPEN-OPS-LAW.md section 3 in the DRM3 master container.
@@ -19,9 +19,12 @@ export const OPS_READ_HEADER = 'X-DRM3-Ops-Key';
 export function revealExtended(request: Request, env: { OPS_READ_KEY?: string }): boolean {
   const want = env.OPS_READ_KEY || '';
   const got = request.headers.get(OPS_READ_HEADER) || '';
-  if (!want || got.length !== want.length) return false;
-  let diff = 0;
-  for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i);
+  if (!want) return false;
+  // Every character sent is compared, whatever the length: a length check that returned first told a caller, by the
+  // time the answer took, how long the key is (2026-12-14, the owner-top-key spec G12). The walk is as long as what was
+  // sent, which the caller already knows; the lengths' difference is folded into the result.
+  let diff = want.length ^ got.length;
+  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ want.charCodeAt(i % want.length);
   return diff === 0;
 }
 

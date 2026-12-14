@@ -4,6 +4,15 @@ Releases are tagged vX.Y.Z on GitHub.
 
 ## Unreleased
 
+## v2.60.1 - 2026-12-14 - the full /health check never tells the key's length
+
+- `revealExtended` (the vendored gate, `src/vendor/public-health.ts`) returned
+  false at once when the key sent was not as long as the door's
+  `OPS_READ_KEY`, so the time a refusal took told a caller how long the key
+  is. It now compares every character sent, whatever the length, and folds
+  the lengths' difference into the result. Who sees the full body does not
+  change.
+
 ## v2.60.0 - 2026-12-13 - the explorer reads a fraction of the sessions it read
 
 - The windowed totals (sessions per model in 24 hours and 7 days, the 7-day
