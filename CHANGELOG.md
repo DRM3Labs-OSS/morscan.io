@@ -4,6 +4,13 @@ Releases are tagged vX.Y.Z on GitHub.
 
 ## Unreleased
 
+## v2.60.2 - 2026-12-14 - the vendored health gate's comments say what the code does
+
+- `src/vendor/public-health.ts` is re-synced: its comments now describe the
+  code alone (every character of the key compared, whatever the length; a
+  `/health` field served only when `public-health.allow` names it). No code
+  changed.
+
 ## v2.60.1 - 2026-12-14 - the full /health check never tells the key's length
 
 - `revealExtended` (the vendored gate, `src/vendor/public-health.ts`) returned

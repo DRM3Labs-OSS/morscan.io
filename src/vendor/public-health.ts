@@ -1,28 +1,24 @@
-// VENDORED from DRM3Labs/drm3-health-contract @ d96035268e0a6e547b8697bc73fe704e85b2d701 (src/index.ts). Do not edit here.
+// VENDORED from DRM3Labs/drm3-health-contract @ 7f9e608f5ae63eeca532c50280919abad9b75a12 (src/index.ts). Do not edit here.
 // The door gate: revealExtended() decides who sees the full /health body, publicHealth()
 // projects it to the fields public-health.allow names for everyone else, parseAllow() reads
-// that file. Default-deny. The law is OPEN-OPS-LAW.md section 3 in the DRM3 master container.
-// Re-sync from the container root: node scripts/vendor-public-health.mjs <this repo>
+// that file. Default-deny: a field the file does not name is never served.
+// Written by a re-sync tool, never by hand: change the source and re-sync.
 /** The header an operator instrument presents to read a product's `extended` block. */
 export const OPS_READ_HEADER = 'X-DRM3-Ops-Key';
 
 /**
- * Should this request see `extended`? True when it carries the fleet's operator read key
+ * Should this request see `extended`? True when it carries this door's operator read key
  * (`OPS_READ_HEADER` equal to the worker's `OPS_READ_KEY`). Constant-time compare; an unset
  * key reveals to nobody. The public envelope (status, sku, product, version, timestamp and the
  * SKU's canonical top-level metrics) never depends on this.
- *
- * Why (2026-09-07 surface audit): every fleet /health printed its whole `extended` block to
- * anyone - spend in USD against caps, provider token counts, billing deltas, lake-door refusal
- * messages. Operating intelligence, and exactly the numbers the ops board reads.
  */
 export function revealExtended(request: Request, env: { OPS_READ_KEY?: string }): boolean {
   const want = env.OPS_READ_KEY || '';
   const got = request.headers.get(OPS_READ_HEADER) || '';
   if (!want) return false;
-  // Every character sent is compared, whatever the length: a length check that returned first told a caller, by the
-  // time the answer took, how long the key is (2026-12-14, the owner-top-key spec G12). The walk is as long as what was
-  // sent, which the caller already knows; the lengths' difference is folded into the result.
+  // Every character sent is compared, whatever the length. The walk is as long as what was sent, which the caller
+  // already knows, and the lengths' difference is folded into the result, so the time an answer takes never tells the
+  // key's length.
   let diff = want.length ^ got.length;
   for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ want.charCodeAt(i % want.length);
   return diff === 0;
@@ -31,13 +27,8 @@ export function revealExtended(request: Request, env: { OPS_READ_KEY?: string })
 /**
  * THE PUBLIC-FIELD ALLOWLIST: parseAllow() + publicHealth().
  *
- * The law is OPEN-OPS-LAW.md section 3 in the DRM3 master container. A /health field reaches
- * a public surface only when the repo's `public-health.allow` names it, with a reason on the
- * line directly above. Everything else is dropped: default-deny.
- *
- * THE TWIN: `scripts/lib/public-health.mjs` in the container is the tooling copy of these two
- * functions (the fleet view and the ratchet run on it). The two MUST change together. A rule
- * that differs between them is a hole.
+ * A /health field reaches a public surface only when the repo's `public-health.allow` names
+ * it, with a reason on the line directly above. Everything else is dropped: default-deny.
  *
  * The allow-file format (plain text, line oriented):
  *   - A line whose first non-space char is '#' is a comment. Blank lines are ignored.
