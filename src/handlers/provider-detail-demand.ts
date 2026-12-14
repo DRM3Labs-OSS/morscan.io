@@ -17,20 +17,29 @@ import {
 	getModelSessionCounts7d,
 	getDailySessionStats,
 } from "../db/explorer-sessions";
+import { readChainStats } from "../sync/chain-stats";
+import { COMPUTED_AT_HEADER } from "../utils/cache";
 
 /**
  * GET /mor/v1/models/demand
  * Model demand heatmap - sessions per model, trending, pricing spread.
  */
 export async function handleModelDemand(env: Env, headers: Record<string, string>) {
-	const { lastBlock, currentBlock, startBlock, lastSyncTs } = await getSyncState(env);
-	const now = Math.floor(Date.now() / 1000);
+	const nowMs = Date.now();
+	const [{ lastBlock, currentBlock, startBlock, lastSyncTs }, stats] = await Promise.all([
+		getSyncState(env),
+		// The per-model totals read every session: the sync counts them into the
+		// chain_stats row every 14 minutes (sync/chain-stats.ts). Live when the row
+		// is missing or 15 minutes old.
+		readChainStats(env.DB, nowMs),
+	]);
+	const now = Math.floor(nowMs / 1000);
 	const oneDay = now - 86400;
 	const oneWeek = now - 604800;
 
 	const [modelSessions, modelSessionsDay, modelSessionsWeek, modelBids, modelNames] =
 		await Promise.all([
-			getModelSessionStats(env.DB, now),
+			stats ? stats.modelSessions : getModelSessionStats(env.DB, now),
 			getModelSessionCounts24h(env.DB, oneDay),
 			getModelSessionCounts7d(env.DB, oneWeek),
 			getBidStatsByModel(env.DB),
@@ -130,7 +139,12 @@ export async function handleModelDemand(env: Env, headers: Record<string, string
 		if (receipt) responseData._provenance = JSON.parse(receipt);
 	}
 
-	return new Response(JSON.stringify(responseData), { headers });
+	return new Response(JSON.stringify(responseData), {
+		headers: {
+			...headers,
+			[COMPUTED_AT_HEADER]: String(stats ? stats.computedAt : nowMs),
+		},
+	});
 }
 
 /**

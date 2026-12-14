@@ -16,14 +16,9 @@
  *                    is claimable (expired but not yet closed out).
  */
 
+import { getActiveSessionFigures } from "../db/active-figures";
 import { countSessions } from "../db/explorer-sessions";
-import {
-	countActiveSessions,
-	countLiveBids,
-	countProviders,
-	sumActiveSessionStake,
-	sumClaimableSessionStake,
-} from "../db/ops";
+import { countLiveBids, countProviders } from "../db/ops";
 import type { Env } from "../types";
 import { withKvValue } from "./cache";
 
@@ -120,21 +115,22 @@ export async function refreshNetworkMetrics(env: Env): Promise<NetworkMetrics> {
 
 async function computeNetworkMetrics(env: Env): Promise<NetworkMetrics> {
 	const nowTs = Math.floor(Date.now() / 1000);
-	const [providers, bids, activeSessions, totalSessions, activeStake, claimableStake] =
-		await Promise.all([
-			countProviders(env.DB),
-			countLiveBids(env.DB),
-			countActiveSessions(env.DB, nowTs),
-			getTotalSessionCount(env),
-			sumActiveSessionStake(env.DB, nowTs),
-			sumClaimableSessionStake(env.DB, nowTs),
-		]);
+	// The active count and the active and claimable MOR come from one read of
+	// the open sessions (db/active-figures.ts); they were three.
+	const [providers, bids, figures, totalSessions] = await Promise.all([
+		countProviders(env.DB),
+		countLiveBids(env.DB),
+		getActiveSessionFigures(env.DB, nowTs),
+		getTotalSessionCount(env),
+	]);
 	return {
 		providers: providers?.cnt || 0,
 		bids: bids?.cnt || 0,
-		activeSessions: activeSessions?.cnt || 0,
+		activeSessions: figures.active_count || 0,
 		totalSessions,
-		morStaked: Math.floor((activeStake?.total || 0) + (claimableStake?.total || 0)),
+		morStaked: Math.floor(
+			(figures.active_stake_mor || 0) + (figures.claimable_stake_mor || 0),
+		),
 	};
 }
 

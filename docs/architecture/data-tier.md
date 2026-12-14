@@ -1,6 +1,6 @@
 # MorScan Data Tier - as-built
 
-> **Status: LIVE** - 2026-09-07. Describes the D1 / KV / Cache API tiers as deployed.
+> **Status: LIVE** - 2026-12-14 (v2.61.0: the chain stats row, the open-session figures). Describes the D1 / KV / Cache API tiers as deployed.
 
 D1 is the transactional source of truth. KV and the CF Cache API sit in front of
 it to absorb repeat reads; an optional BigQuery dual-write archives every sync
@@ -35,8 +35,8 @@ Two-tier cache in front of D1. Source: `src/utils/cache.ts` (`withKvCache`,
 | `/mor/v1/providers` | KV | 30s | `v1:providers` | |
 | `/mor/v1/providers/:addr` | CF Cache API | 5m | `v1:providers:<addr>` | Per-address. Kills the 8-query fan-out. |
 | `/mor/v1/bids` | KV | 30s | `v1:bids` | |
-| `/mor/v1/leaderboard` | KV | 15m | `v1:leaderboard:` | The all-time halves scan every session; the weekly halves read only the week (see Doctrine). |
-| `/mor/v1/models/demand` | KV | 15m | `v1:models:demand` | Per-model totals over every session. |
+| `/mor/v1/leaderboard` | KV | 15m | `v1:leaderboard:` | The all-time halves come from the `chain_stats` row (see Chain stats row); the weekly halves read only the week (see Doctrine). |
+| `/mor/v1/models/demand` | KV | 15m | `v1:models:demand` | The per-model totals come from the `chain_stats` row; the 24-hour and 7-day counts read only their window. |
 | `/mor/v1/reputation` | CF Cache API | 60s | `v1:reputation` | |
 | `/mor/v1/holders` | CF Cache API | 5m | `v1:holders:<page>` | Per page. |
 | `/mor/v1/sessions/daily` | KV | 10m | `v1:sessions:daily` | |
@@ -49,6 +49,36 @@ Two-tier cache in front of D1. Source: `src/utils/cache.ts` (`withKvCache`,
 KV freshness is checked against an embedded `cachedAt` timestamp to support
 sub-60s effective TTLs under KV's 60s `expirationTtl` floor. Every cached
 response carries `X-Cache: HIT|MISS`; HITs also set `X-Cache-Source: kv|cf`.
+A handler whose body is built from figures counted earlier sets
+`X-Computed-At` (ms); `withKvCache` and the SyncCoordinator's warm store that
+time as `cachedAt`, so the TTL runs from when the figures were counted, and
+the header is stripped before the response leaves.
+
+## Chain stats row
+
+Three figures read every session ever opened: the all-time provider and wallet
+leaderboards and the per-model session totals. They change only as the sync
+writes sessions. The SyncCoordinator counts them into one `sync_state` row,
+key `chain_stats`, when the row is 14 minutes old (`refreshChainStatsIfDue`,
+`src/sync/chain-stats.ts`; one row read on every other tick), and warms the
+leaderboard and model-demand KV entries right after. The readers serve the row
+while it is under 15 minutes old and count live otherwise, as before. Each
+figure is the statement the explorer ran, at the time of the count.
+
+## Open-session figures
+
+The open sessions (`is_active = 1`, served by `idx_sessions_active`) are read
+once per figure set (`src/db/active-figures.ts`): the active and claimable
+counts and stake for `/mor/v1/all` and the network metrics; the serving and
+zombie counts and MOR, and the counts per provider and per bid, for the SPA
+blob. A CASE with no ELSE gives NULL outside a figure and SUM skips it, so each
+sum adds the same values in the same index order as a statement of its own.
+
+The retracted-bid list in `/mor/v1/all` (`src/db/retracted-bids.ts`) is read
+again only when the newest bid rowid or the live-bid count moved (a bid is
+written only by an INSERT OR REPLACE, which takes a new rowid, or by the
+retraction UPDATE, which leaves the live set), and at least every 15 minutes.
+Model names and tags are joined on every build from one read of `models`.
 
 ## Fatboy blob
 

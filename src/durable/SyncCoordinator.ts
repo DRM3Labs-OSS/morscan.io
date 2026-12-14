@@ -16,7 +16,8 @@ import { handleDailySessions } from "../handlers/provider-detail";
 import { handlePriceChart } from "../handlers/price";
 import { handleLeaderboard } from "../handlers/leaderboard";
 import { handleModelDemand } from "../handlers/provider-detail";
-import { warmKvCache } from "../utils/cache";
+import { contentTime, warmKvCache } from "../utils/cache";
+import { refreshChainStatsIfDue } from "../sync/chain-stats";
 import { getSyncStatePair } from "../db/sync";
 
 // Watchdog budget. If more than this elapses between two SUCCESSFUL alarm ticks
@@ -278,6 +279,18 @@ export class SyncCoordinator implements DurableObject {
 			if (computeResult.status === "fulfilled") {
 				const r2 = result as Record<string, unknown>;
 				const dataChanged = ((r2.blocksProcessed as number) || 0) > 0;
+				// The chain's all-time figures (leaderboards, per-model totals) are
+				// counted into the chain_stats row when it is 14 minutes old; the
+				// explorer reads the row (sync/chain-stats.ts). One row read otherwise.
+				let statsCounted = false;
+				try {
+					statsCounted = await refreshChainStatsIfDue(this.env);
+				} catch (e) {
+					console.error(
+						"[SyncCoordinator] chain_stats refresh failed:",
+						e instanceof Error ? e.message : e,
+					);
+				}
 				const lastWarm = ((await this.state.storage.get("lastWarmWrite")) as number) || 0;
 				const stale = Date.now() - lastWarm > 25000;
 				if (dataChanged || stale) {
@@ -299,29 +312,46 @@ export class SyncCoordinator implements DurableObject {
 
 					const lastAnalytics =
 						((await this.state.storage.get("lastAnalyticsWarm")) as number) || 0;
-					if (Date.now() - lastAnalytics > 600_000) {
+					const analyticsDue = Date.now() - lastAnalytics > 600_000;
+					// The leaderboard and model demand are warmed also right after the
+					// chain_stats row is counted, so the cached copy carries the new figures.
+					if (analyticsDue || statsCounted) {
 						try {
 							const H: Record<string, string> = {
 								"Content-Type": "application/json",
 								"Access-Control-Allow-Origin": "*",
 							};
-							const [daily, prices, leaders, demand] = await Promise.all([
-								handleDailySessions(this.env, H).then((r) => r.text()),
-								handlePriceChart(this.env, H, 90).then((r) => r.text()),
-								handleLeaderboard(
-									this.env,
-									H,
-									new URL("https://internal/mor/v1/leaderboard"),
-								).then((r) => r.text()),
-								handleModelDemand(this.env, H).then((r) => r.text()),
+							// A body built from the chain_stats row is kept from the time its
+							// figures were counted (utils/cache.ts contentTime).
+							const timed = async (res: Promise<Response>) => {
+								const r = await res;
+								return { body: await r.text(), at: contentTime(r) };
+							};
+							const [leaders, demand] = await Promise.all([
+								timed(
+									handleLeaderboard(
+										this.env,
+										H,
+										new URL("https://internal/mor/v1/leaderboard"),
+									),
+								),
+								timed(handleModelDemand(this.env, H)),
 							]);
 							await Promise.all([
-								warmKvCache(this.env, "v1:sessions:daily", daily, 660),
-								warmKvCache(this.env, "v1:price:chart:90", prices, 660),
-								warmKvCache(this.env, "v1:leaderboard:", leaders, 660),
-								warmKvCache(this.env, "v1:models:demand", demand, 660),
+								warmKvCache(this.env, "v1:leaderboard:", leaders.body, 660, leaders.at),
+								warmKvCache(this.env, "v1:models:demand", demand.body, 660, demand.at),
 							]);
-							await this.state.storage.put("lastAnalyticsWarm", Date.now());
+							if (analyticsDue) {
+								const [daily, prices] = await Promise.all([
+									handleDailySessions(this.env, H).then((r) => r.text()),
+									handlePriceChart(this.env, H, 90).then((r) => r.text()),
+								]);
+								await Promise.all([
+									warmKvCache(this.env, "v1:sessions:daily", daily, 660),
+									warmKvCache(this.env, "v1:price:chart:90", prices, 660),
+								]);
+								await this.state.storage.put("lastAnalyticsWarm", Date.now());
+							}
 							console.log("[SyncCoordinator] Analytics KV warmed");
 						} catch (e) {
 							console.error(

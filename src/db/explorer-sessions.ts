@@ -60,31 +60,8 @@ export async function countActiveSessions(
 		.first<Record<string, unknown>>();
 }
 
-/** Total stake (wei) locked in sessions still open at `now`. */
-export async function sumActiveSessionStake(
-	db: D1Database,
-	now: number,
-): Promise<Record<string, unknown> | null> {
-	return db
-		.prepare(
-			"SELECT SUM(CAST(stake AS REAL)) as total FROM sessions WHERE is_active = 1 AND (ends_at = 0 OR ends_at > ?)",
-		)
-		.bind(now)
-		.first<Record<string, unknown>>();
-}
-
-/** Count + stake of expired-but-unclosed (claimable) sessions at `now`. */
-export async function getClaimableSessionTotals(
-	db: D1Database,
-	now: number,
-): Promise<Record<string, unknown> | null> {
-	return db
-		.prepare(
-			"SELECT COUNT(*) as count, SUM(CAST(stake AS REAL)) as total FROM sessions WHERE is_active = 1 AND ends_at > 0 AND ends_at < ?",
-		)
-		.bind(now)
-		.first<Record<string, unknown>>();
-}
+// The active stake and the claimable count and stake are read with the active
+// count in one statement: getActiveSessionFigures in db/active-figures.ts.
 
 /** Count of distinct consumer wallets. */
 export async function countDistinctSessionWallets(
@@ -493,7 +470,12 @@ export async function getDisputedSessions(
 
 // ─── Leaderboards ───
 
-/** Top 10 providers by total sessions, all time. */
+/**
+ * Top 10 providers by total sessions, all time. The sessions are grouped
+ * first and the endpoint joined to the groups after: joined per session, the
+ * providers lookup read one row for every session ever opened. Same rows, same
+ * order (held by tests/unit/chain-figures.test.ts).
+ */
 export async function getTopProvidersAllTime(
 	db: D1Database,
 	now: number,
@@ -501,22 +483,35 @@ export async function getTopProvidersAllTime(
 	const r = await db
 		.prepare(`
       SELECT
-        s.provider,
+        g.provider,
         p.endpoint,
-        COUNT(*) as total_sessions,
-        SUM(CASE WHEN s.closed_at > 0 AND s.closeout_type = 0 THEN 1 ELSE 0 END) as successful,
-        SUM(CASE WHEN s.closeout_type = 1 THEN 1 ELSE 0 END) as disputed,
-        SUM(CASE WHEN s.is_active = 1 AND (s.ends_at = 0 OR s.ends_at > ?) THEN 1 ELSE 0 END) as active_now,
-        SUM(CAST(s.stake AS REAL)) / 1e18 as total_mor_staked,
-        COUNT(DISTINCT s.user_address) as unique_users,
-        COUNT(DISTINCT s.model_id) as unique_models,
-        MIN(s.opened_at) as first_session,
-        MAX(s.opened_at) as last_session
-      FROM sessions s
-      LEFT JOIN providers p ON s.provider = p.address
-      WHERE s.provider IS NOT NULL AND s.provider != ''
-      GROUP BY s.provider
-      ORDER BY total_sessions DESC
+        g.total_sessions,
+        g.successful,
+        g.disputed,
+        g.active_now,
+        g.total_mor_staked,
+        g.unique_users,
+        g.unique_models,
+        g.first_session,
+        g.last_session
+      FROM (
+        SELECT
+          s.provider,
+          COUNT(*) as total_sessions,
+          SUM(CASE WHEN s.closed_at > 0 AND s.closeout_type = 0 THEN 1 ELSE 0 END) as successful,
+          SUM(CASE WHEN s.closeout_type = 1 THEN 1 ELSE 0 END) as disputed,
+          SUM(CASE WHEN s.is_active = 1 AND (s.ends_at = 0 OR s.ends_at > ?) THEN 1 ELSE 0 END) as active_now,
+          SUM(CAST(s.stake AS REAL)) / 1e18 as total_mor_staked,
+          COUNT(DISTINCT s.user_address) as unique_users,
+          COUNT(DISTINCT s.model_id) as unique_models,
+          MIN(s.opened_at) as first_session,
+          MAX(s.opened_at) as last_session
+        FROM sessions s
+        WHERE s.provider IS NOT NULL AND s.provider != ''
+        GROUP BY s.provider
+      ) g
+      LEFT JOIN providers p ON g.provider = p.address
+      ORDER BY g.total_sessions DESC
       LIMIT 10
     `)
 		.bind(now)

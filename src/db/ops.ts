@@ -94,11 +94,6 @@ export interface CountRow {
 	cnt: number;
 }
 
-/** SUM(...) result row. */
-export interface SumRow {
-	total: number;
-}
-
 /** Every registered provider row. */
 export async function countProviders(db: D1Database): Promise<CountRow | null> {
 	return db.prepare("SELECT COUNT(*) as cnt FROM providers").first<CountRow>();
@@ -113,47 +108,10 @@ export async function countLiveBids(db: D1Database): Promise<CountRow | null> {
 		.first<CountRow>();
 }
 
-/** Sessions flagged active AND not past their on-chain end time. */
-export async function countActiveSessions(
-	db: D1Database,
-	nowTs: number,
-): Promise<CountRow | null> {
-	return db
-		.prepare(
-			"SELECT COUNT(*) as cnt FROM sessions WHERE is_active = 1 AND (ends_at = 0 OR ends_at > ?)",
-		)
-		.bind(nowTs)
-		.first<CountRow>();
-}
-
-// The cumulative session count lives in ONE place now: getTotalSessionCount in
-// utils/metrics.ts (KV-memoized). Do not add another COUNT(*) over sessions here.
-
-/** MOR currently locked in active sessions. */
-export async function sumActiveSessionStake(
-	db: D1Database,
-	nowTs: number,
-): Promise<SumRow | null> {
-	return db
-		.prepare(
-			"SELECT SUM(CAST(stake AS REAL) / 1e18) as total FROM sessions WHERE is_active = 1 AND (ends_at = 0 OR ends_at > ?)",
-		)
-		.bind(nowTs)
-		.first<SumRow>();
-}
-
-/** MOR claimable: expired sessions not yet closed out. */
-export async function sumClaimableSessionStake(
-	db: D1Database,
-	nowTs: number,
-): Promise<SumRow | null> {
-	return db
-		.prepare(
-			"SELECT SUM(CAST(stake AS REAL) / 1e18) as total FROM sessions WHERE is_active = 1 AND ends_at > 0 AND ends_at < ?",
-		)
-		.bind(nowTs)
-		.first<SumRow>();
-}
+// The active count and the active and claimable MOR are read in one statement:
+// getActiveSessionFigures in db/active-figures.ts. The cumulative session count
+// lives in ONE place: getTotalSessionCount in utils/metrics.ts (KV-memoized).
+// Do not add another COUNT(*) over sessions here.
 
 // ─── marketplace snapshot reads ──────────────────────────────────────────────
 

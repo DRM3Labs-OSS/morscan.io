@@ -4,6 +4,34 @@ Releases are tagged vX.Y.Z on GitHub.
 
 ## Unreleased
 
+## v2.61.0 - 2026-12-14 - the open sessions are read once a figure set, the all-time figures once a window
+
+- `/mor/v1/all`, the network metrics and the SPA blob each read the open
+  sessions once per figure: three, three and five statements over the same
+  rows. `src/db/active-figures.ts` returns each set from one statement
+  (`getActiveSessionFigures`, `getActiveSplit`,
+  `getActiveCountsByProviderAndBid`). Every sum adds the same values in the same
+  index order, so the figures are the same to the last bit. The zombie side is
+  written without `NOT IN`, which D1 counts as a row read for every probe.
+- The retracted-bid list in `/mor/v1/all` is read again only when a bid was
+  posted or retracted since the last read (the newest bid rowid or the live-bid
+  count moved), and at least every 15 minutes; the model name and tags are
+  joined on every build from one read of `models`
+  (`src/db/retracted-bids.ts`). The same rows in the same order.
+- The all-time provider leaderboard groups the sessions first and joins
+  `providers` to the groups, not to every session: the same rows, half the
+  reads.
+- The all-time leaderboards and the per-model session totals are counted by
+  the sync into one `sync_state` row (`chain_stats`) every 14 minutes;
+  `/mor/v1/leaderboard` and `/mor/v1/models/demand` read the row and count live
+  only when it is missing or 15 minutes old (`src/sync/chain-stats.ts`). A body
+  built from the row carries the time its figures were counted
+  (`X-Computed-At`), and the KV cache keeps it for its TTL from that time and
+  strips the header, so an answer is never older than before.
+- Held by `tests/unit/chain-figures.test.ts`, which runs the 2.60.2 statements
+  and the new reads on one SQLite database with the shipped schema and compares
+  the answers.
+
 ## v2.60.2 - 2026-12-14 - the vendored health gate's comments say what the code does
 
 - `src/vendor/public-health.ts` is re-synced: its comments now describe the

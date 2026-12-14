@@ -14,13 +14,8 @@ import { getSyncState } from "../utils/rpc";
 import {
 	countActiveBids,
 	countProviders,
-	countServingSessions,
-	countZombieSessions,
 	selectActiveBids,
-	selectActiveSessionsByBid,
-	selectActiveSessionsByProvider,
 	selectAvgSessionDuration,
-	selectEscrowSplit,
 	selectFatboyCache,
 	selectGasLifecycleStats,
 	selectLatestEconomics,
@@ -38,6 +33,7 @@ import {
 	selectWalletLeaderboardSince,
 	upsertFatboyCache,
 } from "../db/explorer-core";
+import { getActiveCountsByProviderAndBid, getActiveSplit } from "../db/active-figures";
 import { getNamedModelIdNames, getSyncStateTokenPrices } from "../db/explorer-market";
 import { withKvValue } from "../utils/cache";
 import { getTotalSessionCount } from "../utils/metrics";
@@ -81,14 +77,11 @@ export async function buildFatboy(env: Env): Promise<Record<string, unknown>> {
 		walLbWeek,
 		provCount,
 		bidCount,
-		servingCount,
-		notServingCount,
+		activeSplit,
 		totalCount,
-		escrowSplit,
 		gasRow,
 		durationRow,
-		activeByProvider,
-		activeByBid,
+		activeCounts,
 		modelDemandRows,
 		newProviders,
 		newModels,
@@ -148,21 +141,19 @@ export async function buildFatboy(env: Env): Promise<Record<string, unknown>> {
 		),
 		countProviders(env.DB),
 		countActiveBids(env.DB),
-		// Serving = is_active AND provider has at least one active bid (LEFT JOIN instead of EXISTS)
-		countServingSessions(env.DB, servingIn),
-		// Not serving = is_active AND provider has NO active bids (LEFT JOIN IS NULL instead of NOT EXISTS)
-		countZombieSessions(env.DB, servingIn),
+		// Open sessions split serving (the provider has a live bid) vs zombie (it
+		// retracted every bid): both counts and both MOR sums, one read of the
+		// open sessions (it was three).
+		getActiveSplit(env.DB, servingIn),
 		// Cumulative total: the ONE shared memoized count (utils/metrics.ts owns the
 		// key, TTL and shape) - this builder, the metrics cron and the session +
 		// marketplace handlers all read it instead of each running a full scan.
 		getTotalSessionCount(env),
-		// MOR in escrow: split serving (live) vs zombie (stuck) - LEFT JOIN instead of EXISTS
-		selectEscrowSplit(env.DB, servingIn),
 		// Gas + session duration stats (inlined from analytics)
 		selectGasLifecycleStats(env.DB),
 		selectAvgSessionDuration(env.DB),
-		selectActiveSessionsByProvider(env.DB),
-		selectActiveSessionsByBid(env.DB),
+		// Open sessions per provider and per bid: one grouped read (it was two).
+		getActiveCountsByProviderAndBid(env.DB),
 		// Model demand: aggregate sessions by model across all providers. Both
 		// cutoffs derive from nowTs, so one hour bucket keys them both.
 		withKvValue(
@@ -212,12 +203,8 @@ export async function buildFatboy(env: Env): Promise<Record<string, unknown>> {
 	for (const m of modelRows as Array<Record<string, string>>) models[m.model_id] = m.name;
 
 	// Active sessions per provider and per bid
-	const activePerProvider: Record<string, number> = {};
-	for (const r of activeByProvider as Array<Record<string, string | number>>)
-		activePerProvider[r.provider as string] = r.active as number;
-	const activePerBid: Record<string, number> = {};
-	for (const r of activeByBid as Array<Record<string, string | number>>)
-		activePerBid[r.bid_id as string] = r.active as number;
+	const activePerProvider = activeCounts.byProvider;
+	const activePerBid = activeCounts.byBid;
 
 	// Group bids by provider, attach active session counts
 	const bidsByProvider: Record<string, Array<Record<string, unknown>>> = {};
@@ -286,11 +273,11 @@ export async function buildFatboy(env: Env): Promise<Record<string, unknown>> {
 		stats: {
 			providers: provCount?.c || 0,
 			models: bidCount?.c || 0,
-			serving: servingCount?.c || 0, // Sessions where provider has active bids
-			zombie: notServingCount?.c || 0, // Sessions where provider retracted all bids
+			serving: activeSplit.serving || 0, // Sessions where provider has active bids
+			zombie: activeSplit.zombie || 0, // Sessions where provider retracted all bids
 			totalSessions: totalCount,
-			morServing: Math.floor(escrowSplit?.serving_mor || 0), // MOR in active sessions
-			morZombie: Math.floor(escrowSplit?.zombie_mor || 0), // MOR stuck in zombie sessions
+			morServing: Math.floor(activeSplit.serving_mor || 0), // MOR in active sessions
+			morZombie: Math.floor(activeSplit.zombie_mor || 0), // MOR stuck in zombie sessions
 		},
 		builtAt: nowTs,
 	};

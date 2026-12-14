@@ -30,11 +30,6 @@ export interface ServingProviderRow {
 	provider: string;
 }
 
-export interface EscrowSplitRow {
-	serving_mor: number;
-	zombie_mor: number;
-}
-
 export interface GasLifecycleRow {
 	avg_eth: number;
 	lifecycle_eth: number;
@@ -269,44 +264,10 @@ export function countActiveBids(db: D1Database): Promise<CountRow | null> {
 		.first<CountRow>();
 }
 
-/** Active sessions whose provider is still serving (has active bids). */
-export function countServingSessions(
-	db: D1Database,
-	servingIn: string,
-): Promise<CountRow | null> {
-	return db
-		.prepare(`SELECT COUNT(*) as c FROM sessions s
-      WHERE s.is_active = 1 AND s.provider IN (${servingIn})`)
-		.first<CountRow>();
-}
-
-/** Active sessions whose provider retracted all bids (zombie). */
-export function countZombieSessions(
-	db: D1Database,
-	servingIn: string,
-): Promise<CountRow | null> {
-	return db
-		.prepare(`SELECT COUNT(*) as c FROM sessions s
-      WHERE s.is_active = 1 AND s.provider NOT IN (${servingIn})`)
-		.first<CountRow>();
-}
-
-// The cumulative session count lives in ONE place now: getTotalSessionCount in
-// utils/metrics.ts (KV-memoized). Do not add another COUNT(*) over sessions here.
-
-/** MOR in escrow split into serving (live) vs zombie (stuck). */
-export function selectEscrowSplit(
-	db: D1Database,
-	servingIn: string,
-): Promise<EscrowSplitRow | null> {
-	return db
-		.prepare(`SELECT
-      SUM(CASE WHEN s.provider IN (${servingIn}) THEN CAST(s.stake AS REAL) / 1e18 ELSE 0 END) as serving_mor,
-      SUM(CASE WHEN s.provider NOT IN (${servingIn}) THEN CAST(s.stake AS REAL) / 1e18 ELSE 0 END) as zombie_mor
-      FROM sessions s
-      WHERE s.is_active = 1`)
-		.first<EscrowSplitRow>();
-}
+// The open sessions' serving and zombie counts and MOR are one read:
+// getActiveSplit in db/active-figures.ts. The cumulative session count lives in
+// ONE place: getTotalSessionCount in utils/metrics.ts (KV-memoized). Do not add
+// another COUNT(*) over sessions here.
 
 /** Average gas cost + open-plus-close lifecycle ETH. */
 export function selectGasLifecycleStats(db: D1Database): Promise<GasLifecycleRow | null> {
@@ -330,25 +291,8 @@ export function selectAvgSessionDuration(
 		.first<AvgSessionDurationRow>();
 }
 
-/** Active session counts grouped by provider. */
-export async function selectActiveSessionsByProvider(db: D1Database): Promise<RawRow[]> {
-	const r = await db
-		.prepare(
-			"SELECT provider, COUNT(*) as active FROM sessions WHERE is_active = 1 GROUP BY provider",
-		)
-		.all();
-	return r.results ?? [];
-}
-
-/** Active session counts grouped by bid. */
-export async function selectActiveSessionsByBid(db: D1Database): Promise<RawRow[]> {
-	const r = await db
-		.prepare(
-			"SELECT bid_id, COUNT(*) as active FROM sessions WHERE is_active = 1 GROUP BY bid_id",
-		)
-		.all();
-	return r.results ?? [];
-}
+// The open sessions per provider and per bid are one grouped read:
+// getActiveCountsByProviderAndBid in db/active-figures.ts.
 
 /** Session demand aggregated by model (24h/7d windows). */
 export async function selectModelDemand(

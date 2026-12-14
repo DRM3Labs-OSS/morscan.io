@@ -14,16 +14,12 @@ import { signResponse, signBatchResponse } from "../utils/provenance";
 import {
 	getAllProviders,
 	getActiveBidsWithModels,
-	getRetractedBidsWithModels,
 	getNetworkEconomics,
 	getEconomicsHistoryDesc,
 } from "../db/explorer-market";
-import {
-	countActiveSessions,
-	sumActiveSessionStake,
-	getClaimableSessionTotals,
-	getAllProviderStats,
-} from "../db/explorer-sessions";
+import { getAllProviderStats } from "../db/explorer-sessions";
+import { getActiveSessionFigures } from "../db/active-figures";
+import { getRetractedBidsCached } from "../db/retracted-bids";
 
 interface ModelStats {
 	totalSessions: number;
@@ -126,11 +122,8 @@ export async function handleAll(env: Env, headers: Record<string, string>) {
 		syncState,
 		providersResult,
 		activeBidsResult,
-		retractedBidsResult,
-		sessionsResult,
+		figures,
 		totalSessionsResult,
-		stakeResult,
-		claimableResult,
 		providerStatsResult,
 		economicsRow,
 		economicsHistoryResult,
@@ -138,31 +131,31 @@ export async function handleAll(env: Env, headers: Record<string, string>) {
 		getSyncState(env),
 		getAllProviders(env.DB),
 		getActiveBidsWithModels(env.DB),
-		getRetractedBidsWithModels(env.DB),
-		countActiveSessions(env.DB, now),
+		// Active count, active stake and the claimable count and stake: one read of
+		// the open sessions (it was three).
+		getActiveSessionFigures(env.DB, now),
 		// Page-invariant total: the ONE shared memoized count (utils/metrics.ts owns
 		// the key, TTL and shape). The old per-file 60s TTL on this same key was
 		// always exactly expired for the 60s cron that also reads the count, so the
 		// cron recomputed the full scan every tick anyway.
 		getTotalSessionCount(env),
-		sumActiveSessionStake(env.DB, now),
-		getClaimableSessionTotals(env.DB, now),
 		getAllProviderStats(env.DB),
 		getNetworkEconomics(env.DB),
 		getEconomicsHistoryDesc(env.DB),
 	]);
+	// After the live bids: the retracted list is read again only when a bid was
+	// posted or retracted since it was last read (see db/retracted-bids.ts).
+	const retractedBidsResult = await getRetractedBidsCached(
+		env.DB,
+		activeBidsResult.length,
+	);
 
 	const { lastBlock, currentBlock, startBlock, lastSyncTs } = syncState;
-	const activeStakeWei = BigInt(
-		Math.floor(((stakeResult as Record<string, unknown>)?.total as number) || 0),
-	);
+	const activeStakeWei = BigInt(Math.floor(figures.active_stake || 0));
 	const activeStakeMor = Number(activeStakeWei) / 1e18;
-	const claimableStakeWei = BigInt(
-		Math.floor(((claimableResult as Record<string, unknown>)?.total as number) || 0),
-	);
+	const claimableStakeWei = BigInt(Math.floor(figures.claimable_stake || 0));
 	const claimableStakeMor = Number(claimableStakeWei) / 1e18;
-	const claimableSessions =
-		((claimableResult as Record<string, unknown>)?.count as number) || 0;
+	const claimableSessions = figures.claimable_count || 0;
 
 	const providers = providersResult;
 	const activeBids = activeBidsResult;
@@ -236,7 +229,7 @@ export async function handleAll(env: Env, headers: Record<string, string>) {
 		providerCount: providers.length,
 		totalBids: activeBids.length,
 		totalRetractedBids: retractedBids.length,
-		activeSessions: ((sessionsResult as Record<string, unknown>)?.count as number) || 0,
+		activeSessions: figures.active_count || 0,
 		totalSessions: totalSessionsResult,
 		totalSuccessful: networkSuccess,
 		totalDisputed: networkDisputes,

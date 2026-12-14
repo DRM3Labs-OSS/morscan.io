@@ -13,6 +13,13 @@
 
 import type { Env } from "../types";
 
+/**
+ * Response header a handler sets when its body is built from figures counted
+ * earlier (the chain_stats row): the time they were counted, in ms. The KV
+ * cache keeps such a body for its TTL from that time and strips the header.
+ */
+export const COMPUTED_AT_HEADER = "X-Computed-At";
+
 interface KvCacheEntry {
 	cachedAt: number;
 	body: string;
@@ -53,7 +60,10 @@ export async function withKvCache(
 	const body = await response.text();
 
 	if (response.ok && kv) {
-		const entry: KvCacheEntry = { cachedAt: Date.now(), body };
+		// A body built from stored figures (the chain_stats row) is as old as those
+		// figures: it is kept for the TTL from the time they were counted, not
+		// from now, so the cache never stretches how old an answer can be.
+		const entry: KvCacheEntry = { cachedAt: contentTime(response), body };
 		try {
 			// KV expirationTtl minimum is 60s; use max(ttl, 60) for KV eviction,
 			// but our freshness check above enforces the real TTL.
@@ -66,8 +76,15 @@ export async function withKvCache(
 	}
 
 	const headers = new Headers(response.headers);
+	headers.delete(COMPUTED_AT_HEADER);
 	headers.set("X-Cache", "MISS");
 	return new Response(body, { status: response.status, headers });
+}
+
+/** When the figures in a response were counted: its X-Computed-At, else now. */
+export function contentTime(response: Response, nowMs: number = Date.now()): number {
+	const at = Number(response.headers.get(COMPUTED_AT_HEADER));
+	return Number.isFinite(at) && at > 0 ? Math.min(at, nowMs) : nowMs;
 }
 
 /**
@@ -126,16 +143,18 @@ export async function withKvValue<T>(
 
 /**
  * Write a pre-built response body to KV cache (used by SyncCoordinator to warm cache).
+ * `cachedAt` is when the body's figures were counted (default now).
  */
 export async function warmKvCache(
 	env: Env,
 	cacheKey: string,
 	body: string,
 	ttlSeconds: number,
+	cachedAt: number = Date.now(),
 ): Promise<void> {
 	const kv = env.MORSCAN_CACHE;
 	if (!kv) return;
-	const entry: KvCacheEntry = { cachedAt: Date.now(), body };
+	const entry: KvCacheEntry = { cachedAt, body };
 	await kv.put(cacheKey, JSON.stringify(entry), {
 		expirationTtl: Math.max(ttlSeconds, 60),
 	});

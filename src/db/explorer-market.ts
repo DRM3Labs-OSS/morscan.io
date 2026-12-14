@@ -115,16 +115,8 @@ export async function getActiveBidsWithModels(
 	return r.results ?? [];
 }
 
-/** Retracted bids joined with model names, most recently deleted first. */
-export async function getRetractedBidsWithModels(
-	db: D1Database,
-): Promise<Record<string, unknown>[]> {
-	const r = await db
-		.prepare(`SELECT b.*, m.name as model_name, m.tags as model_tags FROM bids b
-      LEFT JOIN models m ON b.model_id = m.model_id WHERE b.deleted_at > 0 ORDER BY b.deleted_at DESC`)
-		.all<Record<string, unknown>>();
-	return r.results ?? [];
-}
+// The retracted bids joined with model names are read through
+// getRetractedBidsCached in db/retracted-bids.ts, again only when they change.
 
 /** A provider's active bids joined with model names. */
 export async function getProviderActiveBidsWithModels(
